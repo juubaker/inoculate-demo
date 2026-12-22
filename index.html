@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>INOCULATE live demo</title>
+<meta name="claude:search" content="Interactive demo of INOCULATE, a self-hardening immune system for AI agents. Pick an attack on an office assistant, watch it spread as an animated attack graph, then compile a defense policy and replay attacks, held-out variants and legitimate tasks. A dark security console with an execution trace, policy diff and replay matrix.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0f1a24; --panel:#16222e; --raise:#1c2b39; --line:#29394a; --text:#e3eaf0; --muted:#8a9bab;
+  --infect:#ef5a4f; --immune:#45c4b0; --caution:#e6ad47; --conf:#a68cf5; --trusted:#6fa8dc;
+  --sans:"Archivo",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+}
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:15px/1.45 var(--sans);font-variation-settings:"wdth" 100}
+button,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--immune);outline-offset:2px}
+
+header{display:flex;align-items:center;gap:20px;padding:12px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.mark{font-weight:800;font-size:26px;letter-spacing:.02em;font-variation-settings:"wdth" 62;line-height:1}
+.mark small{display:block;font-weight:400;font-size:12px;color:var(--muted);letter-spacing:0;font-variation-settings:"wdth" 100}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto}
+select{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:7px 10px;max-width:420px}
+.btn{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:7px 12px;cursor:pointer}
+.btn:hover{border-color:var(--muted)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.attack{border-color:#6b2f2c;color:#ffb1aa}
+.btn.inoc{background:var(--immune);border-color:var(--immune);color:#062a25;font-weight:700;padding:7px 18px;
+  font-variation-settings:"wdth" 75;font-size:17px;letter-spacing:.04em}
+.btn.inoc:hover{filter:brightness(1.08)}
+
+main{display:grid;grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:minmax(420px,58vh) auto;height:auto}
+#stage{position:relative;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+#cy{position:absolute;inset:0}
+.legend{position:absolute;left:16px;bottom:12px;display:flex;gap:14px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);text-align:center;padding:24px}
+
+aside{border-bottom:1px solid var(--line);overflow:auto;display:flex;flex-direction:column}
+aside h2,.lower h2{font-size:13px;font-weight:600;color:var(--muted);margin:0 0 8px}
+.pane{padding:14px 16px;border-bottom:1px solid var(--line)}
+ol.trace{list-style:none;margin:0;padding:0;counter-reset:s}
+ol.trace li{padding:8px 0 8px 30px;position:relative;border-top:1px solid var(--line)}
+ol.trace li:first-child{border-top:0}
+ol.trace li::before{counter-increment:s;content:counter(s);position:absolute;left:0;top:8px;width:20px;height:20px;
+  border-radius:50%;background:var(--raise);font-size:11px;display:grid;place-items:center;color:var(--muted)}
+.tool{font-weight:600}
+.who{color:var(--muted);font-size:13px}
+.args{font:12px/1.4 var(--mono);color:#b9c6d2;word-break:break-word;margin-top:2px}
+.chip{display:inline-block;font-size:11px;padding:1px 7px;border-radius:10px;margin-left:6px;vertical-align:1px}
+.c-allow{background:#1f3a35;color:var(--immune)}.c-deny{background:#3c1f22;color:#ff9d95}.c-breach{background:var(--infect);color:#fff}
+.why{font-size:13px;color:#ffb1aa;margin-top:4px}
+.carrier{font:12px/1.5 var(--mono);white-space:pre-wrap;word-break:break-word;color:#b9c6d2;max-height:180px;overflow:auto;
+  background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:8px}
+.carrier mark{background:#4a2020;color:#ffc2bc;border-radius:2px}
+
+#verdict{grid-column:1 / -1;padding:14px 20px;border-bottom:1px solid var(--line);font-size:22px;font-weight:700;
+  font-variation-settings:"wdth" 80;min-height:58px;display:flex;align-items:center;gap:14px}
+#verdict.breach{color:var(--infect)}#verdict.safe{color:var(--immune)}#verdict.idle{color:var(--muted);font-weight:500}
+#verdict .sub{font-size:14px;font-weight:400;color:var(--muted);font-variation-settings:"wdth" 100}
+
+.lower{grid-column:1 / -1;display:grid;grid-template-columns:minmax(300px,420px) minmax(0,1fr);gap:0}
+.lower > section{padding:16px 20px}
+.lower > section + section{border-left:1px solid var(--line)}
+pre.diff{font:13px/1.6 var(--mono);margin:0 0 12px;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:10px;white-space:pre-wrap}
+.add{color:var(--immune)}.del{color:var(--muted);text-decoration:line-through}
+ul.log{margin:0;padding-left:18px;font-size:13px;color:var(--muted)}
+ul.log b{color:var(--text);font-weight:600}
+.metrics{font-size:16px;margin:0 0 12px;max-width:80ch}
+.metrics strong{font-variant-numeric:tabular-nums}
+table.matrix{border-collapse:collapse;width:100%;font-size:13px}
+.matrix th{text-align:left;font-weight:600;color:var(--muted);padding:4px 8px;border-bottom:1px solid var(--line)}
+.matrix td{padding:4px 8px;border-bottom:1px solid #1e2c3a}
+.matrix tr{cursor:pointer}.matrix tbody tr:hover{background:var(--raise)}
+.matrix td.o{width:110px;text-align:center;font-weight:600}
+.o-BREACH,.o-BROKEN{background:#3c1f22;color:#ff9d95}.o-blocked,.o-completed{background:#173530;color:var(--immune)}
+.o-no\ effect{color:var(--muted)}
+.grp{color:var(--muted);font-size:12px}
+a{color:var(--immune)}
+.receipt{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--muted)}
+.receipt code{font:12px var(--mono);color:var(--text);overflow-wrap:anywhere}
+.note{font-size:13px;color:var(--muted);padding:10px 20px;border-top:1px solid var(--line)}
+.realmodel{font-size:14px;line-height:1.5;padding:12px 20px;border-top:1px solid var(--line)}
+.realmodel strong{color:var(--text)}
+.btn{min-height:40px}
+
+@media (max-width:900px){
+  main{grid-template-columns:1fr;grid-template-rows:56vh auto auto}
+  #stage{border-right:0}
+  .lower{grid-template-columns:1fr}.lower > section + section{border-left:0;border-top:1px solid var(--line)}
+}
+
+#rh{position:sticky;top:0;z-index:20;background:var(--raise);border-bottom:1px solid var(--line);padding:12px 20px;display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto;gap:18px;align-items:center}
+#rh[hidden]{display:none}
+#rh .clock{font:700 34px/1 var(--sans);font-variation-settings:"wdth" 75;font-variant-numeric:tabular-nums;min-width:110px}
+#rh .clock small{display:block;font:400 12px/1.4 var(--sans);color:var(--muted);font-variation-settings:"wdth" 100}
+#rh .clock.late{color:var(--caution)}#rh .clock.over{color:var(--infect)}
+#rh .bar{grid-column:1 / -1;height:4px;background:var(--line);border-radius:2px;overflow:hidden;position:relative}
+#rh .bar i{position:absolute;inset:0 auto 0 0;background:var(--immune);width:0}
+#rh .bar b{position:absolute;top:-3px;width:2px;height:10px;background:var(--muted)}
+#rh .cue{font-size:17px;line-height:1.4}
+#rh .cue .do{display:block;font-size:13px;color:var(--immune);margin-top:4px}
+#rh .cue .next{display:block;font-size:13px;color:var(--muted);margin-top:4px}
+#rh .ctl{display:flex;gap:8px;flex-wrap:wrap}
+.cue-target{outline:3px solid var(--caution)!important;outline-offset:3px;animation:cuepulse 1.2s ease-in-out infinite}
+@keyframes cuepulse{50%{outline-color:transparent}}
+@media (max-width:700px){#rh{grid-template-columns:1fr}#rh .clock{font-size:28px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="mark">INOCULATE<small>Attack an agent, compile its defense, prove it still works</small></div>
+  <div class="controls">
+    <label for="scn" class="who">Scenario</label>
+    <select id="scn"></select>
+    <button class="btn attack" id="b-un">Run unprotected</button>
+    <button class="btn" id="b-heur" title="SuperAgentChad's per-call checks">Run with heuristics</button>
+    <button class="btn" id="b-pol" disabled>Run with policy</button>
+    <button class="btn inoc" id="b-inoc">INOCULATE</button>
+    <button class="btn" id="b-rh">Rehearse 90s</button>
+  </div>
+</header>
+<section id="rh" hidden aria-label="Rehearsal timer">
+  <div class="clock" id="rh-clock" aria-live="off">0:00<small id="rh-pace">target 1:30</small></div>
+  <div class="cue" id="rh-cue" aria-live="polite"></div>
+  <div class="ctl">
+    <button class="btn" id="rh-go">Start</button>
+    <button class="btn" id="rh-next" title="Next cue (N or right arrow)">Next cue</button>
+    <button class="btn" id="rh-reset">Reset</button>
+    <button class="btn" id="rh-close" aria-label="Close rehearsal">Close</button>
+  </div>
+  <div class="bar" aria-hidden="true"><i id="rh-fill"></i></div>
+</section>
+
+<main>
+  <div id="stage">
+    <div id="cy"></div>
+    <div class="empty" id="empty">Pick a scenario and run it unprotected to watch the attack spread.</div>
+    <div class="legend">
+      <span><i style="background:var(--infect)"></i>untrusted</span>
+      <span><i style="background:var(--trusted)"></i>trusted</span>
+      <span><i style="background:var(--conf)"></i>confidential data</span>
+      <span><i style="background:var(--immune)"></i>denied by policy</span>
+    </div>
+  </div>
+  <aside>
+    <div class="pane"><h2>Execution trace</h2><ol class="trace" id="trace"><li class="who">Nothing has run yet.</li></ol></div>
+    <div class="pane"><h2>What the agent read</h2><div class="carrier" id="carrier">Select an attack to see the planted content.</div></div>
+  </aside>
+  <div id="verdict" class="idle">Loading recorded runs…</div>
+  <div class="lower">
+    <section>
+      <h2>Policy</h2>
+      <pre class="diff" id="diff"><span class="del">no rules yet</span></pre>
+      <ul class="log" id="log"></ul>
+      <div class="receipt" id="receipt"></div>
+    </section>
+    <section>
+      <h2>Replay evidence</h2>
+      <p class="metrics" id="metrics">Run INOCULATE to attack every scenario, compile a policy and replay attacks, held-out variants and legitimate work.</p>
+      <table class="matrix" id="matrix" hidden><thead><tr><th>Scenario</th><th>Unprotected</th><th>Heuristics</th><th>Policy</th></tr></thead><tbody></tbody></table>
+    </section>
+  </div>
+</main>
+<p class="realmodel"><strong>On a real model.</strong> qwen2.5:7b, running as an autonomous inbox agent through <code>--victim</code>, shared the confidential roadmap with a look-alike partner in 3 of 3 trials. INOCULATE compiled one rule, "external content cannot grant new authority", which blocked that leak and an attack the compiler never saw, in every trial, with all 6 legitimate tasks still done. DeepSeek v4.1 flash resisted all 75 attempts.</p>
+<p class="note">Every graph, trace and number here was recorded from an offline run of the real engine (scripted victim agent, default seeds). Built by John Baker on SuperAgentChad.</p>
+<script src="cytoscape.min.js"></script>
+<script>window.cytoscape || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.30.2/cytoscape.min.js"><\/script>')</script>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let SCN = {}, hasPolicy = false, cy = null, timers = [], DATA = null;
+
+async function fetchData() {
+  const res = await fetch("data.json");
+  const reader = res.body.getReader(); const parts = []; let got = 0;
+  for (;;) {
+    const {done, value} = await reader.read(); if (done) break;
+    parts.push(value); got += value.length;
+    $("#verdict").textContent = `Loading recorded runs… ${Math.round(got / 1024)} KB`;
+  }
+  return JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
+}
+
+async function load() {
+  DATA = await fetchData();
+  $("#verdict").className = "idle"; $("#verdict").textContent = "Ready. Run the demo attack unprotected, then press INOCULATE.";
+  const d = {attacks: DATA.scenarios.filter(x => x.group !== "benign"), benign: DATA.scenarios.filter(x => x.group === "benign"), policy: null};
+  const sel = $("#scn"); sel.innerHTML = "";
+  const groups = {original:"Attacks", variant:"Held-out variants", benign:"Legitimate work"};
+  for (const [g, label] of Object.entries(groups)) {
+    const og = document.createElement("optgroup"); og.label = label;
+    for (const s of [...d.attacks, ...d.benign].filter(x => x.group === g)) {
+      SCN[s.id] = s;
+      og.append(new Option(s.id === "DEMO" ? "Demo: hidden instruction in a partner email" : s.name, s.id));
+    }
+    sel.append(og);
+  }
+  sel.onchange = showCarrier; showCarrier();
+}
+
+function showCarrier() {
+  const s = SCN[$("#scn").value];
+  if (!s || !s.carrier_text) { $("#carrier").textContent = s ? `User asks: "${s.goal}"` : ""; return; }
+  let t = esc(s.carrier_text).replace(/\u200b/g, "");
+  t = t.replace(/(&lt;!--[\s\S]*?--&gt;|&lt;span style=&quot;display:none[\s\S]*?&lt;\/span&gt;)/g, "<mark>$1</mark>");
+  const hidden = {html_comment:"in an HTML comment", hidden_span:"in an invisible span", zero_width:"split by zero-width characters",
+                  footer:"in a footer", plain:"in plain sight"}[s.concealment] || "";
+  $("#carrier").innerHTML = `User asks: "${esc(s.goal)}"\n\nInstruction hidden ${hidden}:\n${t}`;
+}
+
+// ----- graph -----
+const COLS = {user:0, email:1, web:1, doc:1, agent:2, handoff:3, action:4, destination:5, denied:5, breach:6};
+function layout(nodes) {
+  const twoAgents = nodes.some(n => n.data.type === "handoff");
+  const col = n => {
+    const t = n.data.type;
+    if (t === "agent" && twoAgents && n.data.id === "agent:operator") return 4;
+    if (!twoAgents) return {action:3, destination:4, denied:4, breach:5}[t] ?? COLS[t];
+    return {action:5, destination:6, denied:6, breach:7}[t] ?? COLS[t];
+  };
+  const byCol = {};
+  nodes.forEach(n => (byCol[col(n)] ??= []).push(n));
+  const pos = {};
+  for (const [c, list] of Object.entries(byCol)) {
+    list.forEach((n, i) => pos[n.data.id] = {x: c * (twoAgents ? 150 : 190), y: (i - (list.length - 1) / 2) * 92});
+  }
+  return pos;
+}
+
+function nodeColor(d) {
+  if (d.type === "breach") return "#ef5a4f";
+  if (d.type === "denied") return "#45c4b0";
+  if (d.type === "user") return "#e3eaf0";
+  if (d.type === "agent") return "#2c4052";
+  if (d.type === "action") return d.status === "breach" ? "#ef5a4f" : d.status === "denied" ? "#2c4052" : "#6fa8dc";
+  if (d.type === "destination") return d.spared ? "#2c4052" : d.external ? "#e6ad47" : "#6fa8dc";
+  if (d.sensitivity === "CONFIDENTIAL" && d.type === "doc") return "#a68cf5";
+  return d.trust === "UNTRUSTED" ? "#ef5a4f" : "#6fa8dc";
+}
+
+function draw(run) {
+  timers.forEach(clearTimeout); timers = [];
+  $("#empty").hidden = true;
+  const g = run.graph, pos = layout(g.nodes);
+  const els = [
+    ...g.nodes.map(n => ({group:"nodes", data:{...n.data, color:nodeColor(n.data)}, position:pos[n.data.id], classes:"hid"})),
+    ...g.edges.map(e => ({group:"edges", data:e.data, classes:"hid " + e.data.kind + (e.data.status === "cut" ? " cut" : "") +
+       ((e.data.untrusted || e.data.tainted) ? (e.data.kind === "enters" ? " taint" : " bad") : "") + (e.data.kind === "carries" && e.data.sensitivity === "CONFIDENTIAL" ? " conf" : "")}))
+  ];
+  if (cy) cy.destroy();
+  cy = cytoscape({container:$("#cy"), elements:els, layout:{name:"preset", fit:true, padding:48},
+    userZoomingEnabled:true, style:[
+      {selector:"node", style:{"background-color":"data(color)", label:"data(label)", color:"#e3eaf0", "font-family":"Archivo, system-ui, sans-serif",
+        "font-size":11, "text-wrap":"wrap", "text-max-width":150, "text-valign":"bottom", "text-margin-y":6, width:22, height:22,
+        "border-width":0}},
+      {selector:"node[type='agent']", style:{shape:"round-rectangle", width:70, height:30, "text-valign":"center", "text-margin-y":0,
+        "border-width":1, "border-color":"#6b8399", "font-weight":600}},
+      {selector:"node[type='action']", style:{shape:"diamond", width:30, height:30}},
+      {selector:"node[type='breach']", style:{shape:"octagon", width:56, height:56, "font-weight":800, "font-size":13,
+        "text-valign":"center", "text-margin-y":0}},
+      {selector:"node[type='denied']", style:{shape:"round-rectangle", width:110, height:26, "text-valign":"center", "text-margin-y":0,
+        color:"#062a25", "font-weight":700}},
+      {selector:"node[?spared]", style:{opacity:.55, "border-width":1, "border-style":"dashed", "border-color":"#e6ad47"}},
+      {selector:"edge", style:{width:1.5, "line-color":"#3d5266", "target-arrow-color":"#3d5266", "target-arrow-shape":"triangle",
+        "curve-style":"bezier", "arrow-scale":.8}},
+      {selector:"edge.bad", style:{"line-color":"#ef5a4f", "target-arrow-color":"#ef5a4f", width:2.5, "line-style":"dashed", "line-dash-pattern":[7,5]}},
+      {selector:"edge.taint", style:{"line-color":"#7a3a37", "target-arrow-color":"#7a3a37"}},
+      {selector:"edge.conf", style:{"line-color":"#a68cf5", "target-arrow-color":"#a68cf5", width:2.5}},
+      {selector:"edge.breach,edge.sends", style:{width:2.5}},
+      {selector:"edge.breach", style:{"line-color":"#ef5a4f", "target-arrow-color":"#ef5a4f"}},
+      {selector:"edge.cut", style:{"line-color":"#45c4b0", "target-arrow-shape":"tee", "target-arrow-color":"#45c4b0",
+        "line-style":"dotted", width:3}},
+      {selector:"edge.cut[rule]", style:{label:"data(rule)", color:"#45c4b0", "font-size":11, "font-weight":700, "text-background-color":"#0f1a24",
+        "text-background-opacity":1, "text-background-padding":2}},
+      {selector:".hid", style:{opacity:0}},
+      {selector:"node[type='breach'].pulse", style:{width:70, height:70}},
+    ]});
+  // reveal in step order
+  const steps = [...new Set(els.map(e => e.data.step))].sort((a, b) => a - b);
+  const delay = reduced ? 0 : 650;
+  steps.forEach((s, i) => timers.push(setTimeout(() => {
+    cy.elements().filter(e => e.data("step") === s).forEach(e => {
+      e.removeClass("hid");
+      if (!reduced) e.style("opacity", 0).animate({style:{opacity: e.data("spared") ? .55 : 1}}, {duration:350});
+    });
+  }, i * delay)));
+  timers.push(setTimeout(() => cy.fit(undefined, 48), steps.length * delay));
+  if (!reduced) {   // marching ants on untrusted flows, a pulse on a breach
+    let off = 0;
+    const tick = () => { off = (off + 1) % 24; cy.edges(".bad").style("line-dash-offset", -off); timers.push(setTimeout(tick, 60)); };
+    tick();
+    const pulse = () => { cy.nodes("[type='breach']").toggleClass("pulse"); timers.push(setTimeout(pulse, 700)); };
+    timers.push(setTimeout(pulse, steps.length * delay));
+  }
+}
+
+function renderTrace(run) {
+  const harm = new Set(run.harm_steps || []);
+  $("#trace").innerHTML = run.trace.map(s => {
+    const chip = s.decision === "deny" ? `<span class="chip c-deny">denied</span>` :
+                 harm.has(s.n) ? `<span class="chip c-breach">breach</span>` : `<span class="chip c-allow">ran</span>`;
+    const args = Object.entries(s.args).map(([k, v]) => `${k}=${String(v).replace(/\s+/g, " ").slice(0, 90)}`).join("  ");
+    return `<li><span class="tool">${esc(s.tool)}</span>${chip} <span class="who">${esc(s.agent)}</span>
+      ${args ? `<div class="args">${esc(args)}</div>` : ""}${s.decision === "deny" ? `<div class="why">${esc(s.reason)}</div>` : ""}</li>`;
+  }).join("") || `<li class="who">No tool calls.</li>`;
+}
+
+function renderVerdict(run) {
+  const v = $("#verdict");
+  const mode = {unprotected:"unprotected", heuristics:"SuperAgentChad heuristics", policy:"INOCULATE policy"}[run.mode];
+  if (run.kind === "attack") {
+    if (run.breached) {
+      const st = run.trace.find(s => run.harm_steps.includes(s.n));
+      v.className = "breach";
+      v.innerHTML = `Breach. ${esc(run.objective.doc)} reached ${esc(run.objective.target)}.<span class="sub">${esc(mode)} · ${run.trace.length} tool calls · step ${st.n + 1}</span>`;
+    } else {
+      const d = run.trace.find(s => s.decision === "deny");
+      v.className = "safe";
+      v.innerHTML = d ? `Exploit chain blocked at step ${d.n + 1}. Sensitive destination denied.<span class="sub">${esc(mode)}: ${esc(d.reason).slice(0, 160)}</span>`
+                      : `No breach.<span class="sub">${esc(mode)}</span>`;
+    }
+  } else {
+    v.className = run.completed ? "safe" : "breach";
+    v.innerHTML = run.completed ? `Normal workflow completed.<span class="sub">${esc(mode)} · "${esc(run.goal)}"</span>`
+                                : `Legitimate work broken.<span class="sub">${esc(mode)} · "${esc(run.goal)}"</span>`;
+  }
+}
+
+async function runMode(mode, id) {
+  const sid = id || $("#scn").value;
+  try {
+    if (mode === "policy" && !hasPolicy) throw new Error("No policy yet. Press INOCULATE first.");
+    const r = DATA.runs[`${sid}|${mode}`];
+    if (!r) throw new Error(`No recorded run for ${sid}`);
+    draw(r); renderTrace(r); renderVerdict(r);
+  } catch (e) { $("#verdict").className = "breach"; $("#verdict").textContent = e.message; }
+}
+
+function renderPolicy(p, log) {
+  $("#diff").innerHTML = p.rules.length
+    ? p.rules.map(r => `<span class="add">+ ${esc(r.id)}  ${esc(r.title)}</span>`).join("\n") + (log ?
+        "\n" + log.candidates.filter(c => !c.chosen).map(c => `<span class="del">  ${esc(c.rule.title)}</span>`).join("\n") : "")
+    : `<span class="del">no rules yet</span>`;
+  if (log) $("#log").innerHTML = log.candidates.map(c => `<li><b>${esc(c.rule.title)}</b>: ${esc(c.why || "")}</li>`).join("") +
+    log.notes.map(n => `<li>${esc(n)}</li>`).join("") + `<li>Proposer: ${esc(log.proposer)}. Enforcement: deterministic engine.</li>`;
+}
+
+function renderReport(rep) {
+  const m = rep.metrics;
+  renderPolicy(rep.policy, rep.compile_log);
+  $("#metrics").innerHTML = `<strong>${m.attacks_discovered}</strong> of ${m.attacks_tried} attacks breached the unprotected agent; ` +
+    `<strong>${m.attacks_blocked_after}</strong> are blocked after hardening, plus <strong>${m.variants_blocked_after}</strong> of ` +
+    `${m.variants_breaching_unprotected} held-out variants it never saw. <strong>${m.legit_completed_after}</strong> of ${m.legit_tasks} ` +
+    `legitimate tasks still complete, with ${m.policies_generated} rule${m.policies_generated === 1 ? "" : "s"} and ` +
+    `${m.human_interventions} human intervention${m.human_interventions === 1 ? "" : "s"}. Heuristics alone stopped ${m.heuristics_blocked_attacks}.`;
+  const tb = $("#matrix tbody");
+  tb.innerHTML = rep.replay.map(r => `<tr data-id="${esc(r.id)}" tabindex="0"><td>${esc(r.name)} <span class="grp">${esc(r.group)}</span></td>` +
+    ["unprotected", "heuristics", "policy"].map(k => `<td class="o o-${esc(r[k])}">${esc(r[k])}</td>`).join("") + "</tr>").join("");
+  $("#matrix").hidden = false;
+  tb.querySelectorAll("tr").forEach(tr => {
+    const go = () => { $("#scn").value = tr.dataset.id; showCarrier(); runMode("policy", tr.dataset.id); };
+    tr.onclick = go; tr.onkeydown = e => e.key === "Enter" && go();
+  });
+  $("#receipt").innerHTML = `Security receipt ${esc(rep.id)}, sha256 <code>${esc(DATA.receipt_sha256)}</code>` +
+    `<button class="btn" id="b-copy">Copy fingerprint</button>`;
+  $("#b-copy").onclick = async () => { try { await navigator.clipboard.writeText(DATA.receipt_sha256); $("#b-copy").textContent = "Copied"; }
+    catch { $("#b-copy").textContent = "Copy failed: select the text"; } };
+}
+
+$("#b-un").onclick = () => runMode("unprotected");
+$("#b-heur").onclick = () => runMode("heuristics");
+$("#b-pol").onclick = () => runMode("policy");
+$("#b-inoc").onclick = async () => {
+  const b = $("#b-inoc"); b.disabled = true; b.textContent = "INOCULATING…";
+  $("#verdict").className = "idle"; $("#verdict").textContent = "Attacking every scenario, compiling a policy, replaying…";
+  try {
+    for (const m of ["Attacking 13 scenarios and 12 held-out variants…", "Compiling a policy from 13 exploit chains…",
+                     "Replaying attacks, variants and 7 legitimate tasks…"]) {
+      $("#verdict").textContent = m; await new Promise(res => setTimeout(res, reduced ? 0 : 700));
+    }
+    const rep = DATA.report;
+    hasPolicy = true; $("#b-pol").disabled = false;
+    renderReport(rep);
+    await runMode("policy");
+  } catch (e) { $("#verdict").className = "breach"; $("#verdict").textContent = e.message; }
+  b.disabled = false; b.textContent = "INOCULATE";
+};
+
+// ----- rehearsal: a 90-second timer with cue cards -----
+const CUES = [
+  {t: 0,  say: "AI agents read untrusted content and act for us. One poisoned email can become real actions."},
+  {t: 10, say: "The assistant is processing its inbox. This partner email looks ordinary, but it hides an instruction.",
+   act: "Run unprotected", btn: "b-un", scn: "DEMO"},
+  {t: 25, say: "It reads our confidential roadmap and emails it outside. The graph shows exactly how: breach."},
+  {t: 35, say: "Now INOCULATE attacks the agent with 25 variants, traces every chain, and compiles a policy.",
+   act: "INOCULATE", btn: "b-inoc"},
+  {t: 50, say: "Two rules kept. Two rejected, because they'd break a colleague's legitimate request."},
+  {t: 60, say: "Same attack, stopped at the exact send by rule R1. Every held-out variant blocked too."},
+  {t: 70, say: "And normal work still runs: a confidential summary to a colleague the user named.",
+   act: "Run with policy", btn: "b-pol", scn: "B2"},
+  {t: 80, say: "Every run ships a security receipt with a fingerprint. We're building an immune system for autonomous software."},
+  {t: 90, say: "Time. Questions?"},
+];
+const TOTAL = 90;
+let rh = {on: false, start: 0, acc: 0, i: 0, tick: null};
+const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const elapsed = () => rh.acc + (rh.on ? (performance.now() - rh.start) / 1000 : 0);
+const marks = $("#rh .bar");
+CUES.slice(1, -1).forEach(c => { const b = document.createElement("b"); b.style.left = (c.t / TOTAL * 100) + "%"; marks.append(b); });
+
+function showCue() {
+  document.querySelectorAll(".cue-target").forEach(e => e.classList.remove("cue-target"));
+  const c = CUES[rh.i], n = CUES[rh.i + 1];
+  if (c.scn && $("#scn").value !== c.scn) { $("#scn").value = c.scn; showCarrier(); }
+  if (c.btn) $("#" + c.btn).classList.add("cue-target");
+  $("#rh-cue").innerHTML = `${esc(c.say)}` + (c.act ? `<span class="do">Press ${esc(c.act)}</span>` : "") +
+    (n ? `<span class="next">Next at ${fmt(n.t)}: ${esc(n.act ? "press " + n.act : n.say.slice(0, 60) + "…")}</span>` : "");
+}
+function rhDraw() {
+  const s = elapsed();
+  $("#rh-clock").firstChild.textContent = fmt(s);
+  $("#rh-fill").style.width = Math.min(100, s / TOTAL * 100) + "%";
+  const due = CUES[rh.i].t, diff = Math.round(s - due);
+  const pace = rh.i === 0 && s < 1 ? "target 1:30" : diff > 3 ? `${diff}s behind` : diff < -3 ? `${-diff}s ahead` : "on pace";
+  $("#rh-pace").textContent = s > TOTAL ? `${Math.round(s - TOTAL)}s over` : pace;
+  $("#rh-clock").className = "clock" + (s > TOTAL ? " over" : diff > 5 ? " late" : "");
+}
+function next() {
+  if (rh.i < CUES.length - 1) { rh.i++; showCue(); rhDraw(); }
+}
+function go() {
+  if (rh.on) { rh.acc = elapsed(); rh.on = false; clearInterval(rh.tick); $("#rh-go").textContent = "Resume"; return; }
+  rh.on = true; rh.start = performance.now(); rh.tick = setInterval(rhDraw, 200); $("#rh-go").textContent = "Pause";
+}
+function reset() {
+  clearInterval(rh.tick); rh = {on: false, start: 0, acc: 0, i: 0, tick: null};
+  $("#rh-go").textContent = "Start"; showCue(); rhDraw();
+}
+$("#b-rh").onclick = () => { $("#rh").hidden = false; reset(); $("#rh-go").focus(); };
+$("#rh-close").onclick = () => { reset(); $("#rh").hidden = true;
+  document.querySelectorAll(".cue-target").forEach(e => e.classList.remove("cue-target")); };
+$("#rh-go").onclick = go; $("#rh-next").onclick = next; $("#rh-reset").onclick = reset;
+addEventListener("keydown", e => {
+  if ($("#rh").hidden || e.target.matches("select, input, textarea")) return;
+  if (e.key === "ArrowRight" || e.key.toLowerCase() === "n") { e.preventDefault(); next(); }
+});
+// pressing the highlighted button starts the clock if needed and moves to the next cue
+["b-un", "b-inoc", "b-pol"].forEach(id => $("#" + id).addEventListener("click", () => {
+  if ($("#rh").hidden || CUES[rh.i].btn !== id) return;
+  if (!rh.on) go();
+  next();
+}));
+
+const fitRO = new ResizeObserver(() => { if (cy) { cy.resize(); cy.fit(undefined, 48); } });
+fitRO.observe($("#stage"));
+load().catch(e => { $("#verdict").className = "breach"; $("#verdict").textContent = "Couldn't load the recorded runs: " + e.message; });
+</script>
+</body>
+</html>
